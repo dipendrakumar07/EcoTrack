@@ -1,0 +1,21 @@
+import { Routes, Route } from "react-router-dom";
+import MainLayout from "./layouts/MainLayout.jsx";
+import Dashboard from "./pages/Dashboard.jsx";
+import Categories from "./pages/Categories.jsx";
+import Booking from "./pages/Booking.jsx";
+import Recycling from "./pages/Recycling.jsx";
+import Insights from "./pages/Insights.jsx";
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<MainLayout />}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/categories" element={<Categories />} />
+        <Route path="/booking" element={<Booking />} />
+        <Route path="/recycling" element={<Recycling />} />
+        <Route path="/insights" element={<Insights />} />
+      </Route>
+    </Routes>
+  );
+}
