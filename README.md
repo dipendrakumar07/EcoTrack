@@ -21,4 +21,3 @@ npm run dev      # http://localhost:5173
 - POST /api/pickups, GET /api/pickups, PATCH /api/pickups/:id/status, DELETE /api/pickups/:id
 - GET /api/categories?q=  |  GET /api/centers  |  GET /api/stats
 
-`old-html/` keeps the original static HTML/CSS for reference.
