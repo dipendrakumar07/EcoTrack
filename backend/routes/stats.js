@@ -1,13 +1,12 @@
 const router = require("express").Router();
-const Pickup = require("../models/Pickup");
+const store = require("../store");
+
 router.get("/", async (req, res) => {
-  const [total, pending, completed, byMaterial, byZone] = await Promise.all([
-    Pickup.countDocuments(),
-    Pickup.countDocuments({ status: "Pending" }),
-    Pickup.countDocuments({ status: "Completed" }),
-    Pickup.aggregate([{ $unwind: "$materials" }, { $group: { _id: "$materials", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
-    Pickup.aggregate([{ $group: { _id: "$zone", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
-  ]);
-  res.json({ total, pending, completed, byMaterial, byZone });
+  try {
+    res.json(await store.getStats());
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
+
 module.exports = router;

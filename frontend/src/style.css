@@ -160,3 +160,41 @@ th{text-transform:none;letter-spacing:.02em}
 .hero-badge{position:relative;z-index:1;text-align:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:18px;padding:16px 26px;backdrop-filter:blur(6px)}
 .hero-badge b{display:block;font-size:2.4rem;line-height:1}
 @media(max-width:620px){.hero{padding:22px 20px}}
+.tip.bad{background:var(--bad-bg);border-left-color:var(--bad);color:var(--bad)}
+.tip.warn{background:var(--warn-bg);border-left-color:var(--warn);color:var(--warn)}
+.user-btn{background:transparent;border:1px solid transparent;border-radius:12px;padding:4px 8px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.user-btn:hover{background:var(--g50);border-color:var(--g100)}
+.modal-backdrop{position:fixed;inset:0;background:rgba(15,61,36,.45);display:grid;place-items:center;padding:16px;z-index:50}
+.modal-card{width:100%;max-width:520px}
+.row-selected{background:var(--g50)}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.btn.danger{background:#fff;color:var(--bad);border:1px solid #fecaca;box-shadow:none}
+.btn.danger:hover{background:var(--bad-bg);transform:none;box-shadow:none}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+/* Sidebar storage indicator & polish */
+.side-bottom{margin-top:auto;display:grid;gap:10px}
+.sync-pill{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.09);font-size:.78rem;color:#ecfdf5;border:1px solid rgba(255,255,255,.12)}
+.sync-dot{width:8px;height:8px;border-radius:50%;flex:none;background:#94a3b8}
+.sync-dot.ok{background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
+.sync-dot.local{background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.25)}
+.sync-dot.off{background:#f87171}
+/* Impact & Rank badge */
+.rank-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.32);font-size:.82rem;font-weight:600;color:#fff;margin-bottom:10px}
+/* Toast notification */
+.toast{position:fixed;right:24px;bottom:24px;z-index:60;background:var(--g900);color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 14px 30px rgba(15,61,36,.28);font-size:.9rem;font-weight:600;border-left:4px solid #4ade80;max-width:360px}
+.toast.bad{background:#7f1d1d;border-left-color:#fca5a5}
+/* Printable Receipt Modal */
+.receipt-card{max-width:580px}
+.receipt-box{border:1px dashed #94a3b8;border-radius:12px;padding:18px;background:#fbfdfc}
+.receipt-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.receipt-hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.receipt-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.receipt-grid small{display:block;font-size:.76rem}
+.receipt-grid b{font-size:.92rem}
+.receipt-foot{display:flex;justify-content:space-between;align-items:center;font-size:.86rem;color:var(--g700);font-weight:600}
+@media print{
+  .sidebar,.topbar,footer,.content,.no-print{display:none!important}
+  .main{margin-left:0!important}
+  .modal-backdrop{position:static;background:none;padding:0}
+  .receipt-card{box-shadow:none!important;border:0!important;max-width:100%!important}
+}

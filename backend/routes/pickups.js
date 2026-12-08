@@ -1,23 +1,36 @@
 const router = require("express").Router();
-const Pickup = require("../models/Pickup");
+const store = require("../store");
 
 router.post("/", async (req, res) => {
-  try { res.status(201).json(await Pickup.create(req.body)); }
-  catch (e) { res.status(400).json({ error: e.message }); }
+  try {
+    res.status(201).json(await store.createPickup(req.body));
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
+  }
 });
+
 router.get("/", async (req, res) => {
-  const filter = req.query.status ? { status: req.query.status } : {};
-  res.json(await Pickup.find(filter).sort({ createdAt: -1 }));
+  try {
+    res.json(await store.listPickups({ status: req.query.status, q: req.query.q }));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
 });
+
 router.patch("/:id/status", async (req, res) => {
   try {
-    const p = await Pickup.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true, runValidators: true });
-    if (!p) return res.status(404).json({ error: "Not found" });
-    res.json(p);
-  } catch (e) { res.status(400).json({ error: e.message }); }
+    res.json(await store.updatePickupStatus(req.params.id, req.body.status));
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
+  }
 });
+
 router.delete("/:id", async (req, res) => {
-  await Pickup.findByIdAndDelete(req.params.id);
-  res.json({ deleted: true });
+  try {
+    res.json(await store.deletePickup(req.params.id));
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
+  }
 });
+
 module.exports = router;

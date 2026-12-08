@@ -1,7 +1,12 @@
 const router = require("express").Router();
-const Category = require("../models/Category");
+const store = require("../store");
+
 router.get("/", async (req, res) => {
-  const q = req.query.q ? { name: new RegExp(req.query.q, "i") } : {};
-  res.json(await Category.find(q));
+  try {
+    res.json(await store.listCategories({ q: req.query.q, tag: req.query.tag }));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
+
 module.exports = router;

@@ -1,4 +1,12 @@
 const router = require("express").Router();
-const Center = require("../models/Center");
-router.get("/", async (req, res) => res.json(await Center.find()));
+const store = require("../store");
+
+router.get("/", async (req, res) => {
+  try {
+    res.json(await store.listCenters());
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 module.exports = router;
