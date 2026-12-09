@@ -29,6 +29,7 @@ export const Icon = ({ name }) => (
 );
 
 const ROOT_API = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "");
+const IS_LOCAL_API = ROOT_API.includes("localhost") || ROOT_API.includes("127.0.0.1");
 
 export default function Sidebar() {
   const [status, setStatus] = useState({ mode: "checking", pendingSync: 0 });
@@ -37,7 +38,7 @@ export default function Sidebar() {
     let active = true;
     const check = () => {
       axios
-        .get(`${ROOT_API}/`, { timeout: 3500 })
+        .get(`${ROOT_API}/`, { timeout: IS_LOCAL_API ? 3000 : 45000 })
         .then((res) => {
           if (!active) return;
           setStatus({

@@ -7,7 +7,8 @@ import {
 } from "./data/mockData.js";
 
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
-const http = axios.create({ baseURL: BASE_URL, timeout: 3000 });
+const isLocalApi = BASE_URL.includes("localhost") || BASE_URL.includes("127.0.0.1");
+const http = axios.create({ baseURL: BASE_URL, timeout: isLocalApi ? 2500 : 45000 });
 
 const LS_KEY = "ecotrack_standalone_db";
 const REWARD_CATALOG = [
