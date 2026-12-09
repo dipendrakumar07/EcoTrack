@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import api from "../api";
 import { shortZone, useProfile } from "../profile.jsx";
 import { badgeClass, calcImpact, cap, fmtDate } from "../utils/impact.js";
+import { RECYCLING_HIGHLIGHTS, WEEKLY_SCHEDULE } from "../data/mockData.js";
 
 export default function Dashboard() {
   const { profile } = useProfile();
@@ -63,7 +64,8 @@ export default function Dashboard() {
           </p>
           <div className="hero-actions">
             <Link className="btn" to="/booking">Book a pickup</Link>
-            <Link className="btn ghost" to="/rewards">Redeem EcoPoints</Link>
+            <Link className="btn ghost" to="/tracking">Live Fleet Map</Link>
+            <Link className="btn ghost" to="/rewards">EcoRewards</Link>
             <Link className="btn ghost" to="/complaints">Report Issue ({stats?.openComplaints ?? 0})</Link>
           </div>
         </div>
@@ -171,40 +173,79 @@ export default function Dashboard() {
         </article>
       </section>
 
+      <section className="grid g3" aria-label="Recycling highlights">
+        {RECYCLING_HIGHLIGHTS.map((h) => (
+          <article className="card" key={h.title}>
+            <small className="muted">{h.title}</small>
+            <h2 style={{ margin: "4px 0", color: "var(--g700)" }}>{h.value}</h2>
+            <p style={{ fontSize: ".88rem" }}>{h.detail}</p>
+          </article>
+        ))}
+      </section>
+
       <section className="grid g2">
         <article className="card">
           <div className="card-head">
-            <h2>Quick booking &amp; segregation tips</h2>
+            <h2>Weekly zone collection schedule</h2>
+            <Link to="/categories">Zone directory</Link>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Day</th>
+                  <th>Waste type</th>
+                  <th>Time</th>
+                  <th>Zone</th>
+                </tr>
+              </thead>
+              <tbody>
+                {WEEKLY_SCHEDULE.map((row) => (
+                  <tr key={row.day}>
+                    <td><b>{row.day}</b></td>
+                    <td>{row.waste}</td>
+                    <td>{row.time}</td>
+                    <td>{shortZone(row.zone)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article className="card">
+          <div className="card-head">
+            <h2>Segregation tips</h2>
             <Link to="/categories">All categories</Link>
           </div>
           <p className="tip"><b>Rinse containers.</b> Food residue can spoil a whole batch of recyclables.</p>
           <p className="tip"><b>Keep wet and dry apart.</b> Wet paper cannot be recycled.</p>
           <p className="tip"><b>Never bin batteries.</b> Hand e-waste to a collection point.</p>
         </article>
+      </section>
 
-        <article className="card">
-          <div className="card-head">
-            <h2>Recent activities</h2>
-            <Link to="/recycling">View history</Link>
-          </div>
-          {pickups.length === 0 ? (
-            <p className="muted">Activity feed will appear once you create pickup requests.</p>
-          ) : (
-            <ul className="list">
-              {pickups.slice(0, 4).map((p) => (
-                <li key={p._id}>
-                  <span className="dot" />
-                  <div>
-                    {p.materials.map(cap).join(", ") || "Waste"} pickup — <b>{p.status}</b>
-                    <small>
-                      Request #{p._id.slice(-6).toUpperCase()} · {shortZone(p.zone)} · {fmtDate(p.date)}
-                    </small>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </article>
+      <section className="card">
+        <div className="card-head">
+          <h2>Recent activities</h2>
+          <Link to="/recycling">View history</Link>
+        </div>
+        {pickups.length === 0 ? (
+          <p className="muted">Activity feed will appear once you create pickup requests.</p>
+        ) : (
+          <ul className="list">
+            {pickups.slice(0, 4).map((p) => (
+              <li key={p._id}>
+                <span className="dot" />
+                <div>
+                  {p.materials.map(cap).join(", ") || "Waste"} pickup — <b>{p.status}</b>
+                  <small>
+                    Request #{p._id.slice(-6).toUpperCase()} · {shortZone(p.zone)} · {fmtDate(p.date)}
+                  </small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </>
   );

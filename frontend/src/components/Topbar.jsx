@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import api from "../api";
 import { getInitials, shortZone, useProfile } from "../profile.jsx";
 
 const ZONES = [
@@ -9,12 +10,81 @@ const ZONES = [
   "Zone D – Dadar",
 ];
 
+function getInitialTheme() {
+  try {
+    return localStorage.getItem("ecotrack_theme") || "light";
+  } catch {
+    return "light";
+  }
+}
+
 export default function Topbar() {
   const { profile, updateProfile } = useProfile();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(profile);
+  const [theme, setTheme] = useState(getInitialTheme);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [alerts, setAlerts] = useState([]);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("ecotrack_theme", theme);
+    } catch {
+      // Ignore storage error
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    let active = true;
+    const loadAlerts = () => {
+      Promise.all([api.get("/pickups"), api.get("/complaints"), api.get("/centers")])
+        .then(([pRes, cRes, cenRes]) => {
+          if (!active) return;
+          const next = [];
+          for (const p of pRes.data) {
+            if (p.status === "On the way") {
+              next.push({
+                id: `p_${p._id}`,
+                text: `Collector ${p.collectorName || "assigned"} is on the way (#${p._id.slice(-6).toUpperCase()})`,
+                to: "/tracking",
+                kind: "info",
+              });
+            }
+          }
+          for (const c of cRes.data) {
+            if (c.status !== "Resolved" && (c.severity === "High" || c.severity === "Critical")) {
+              next.push({
+                id: `c_${c._id}`,
+                text: `${c.severity} Issue: ${c.issueType} in ${shortZone(c.zone)}`,
+                to: "/complaints",
+                kind: "bad",
+              });
+            }
+          }
+          for (const cen of cenRes.data) {
+            if (cen.capacityUsed >= 85) {
+              next.push({
+                id: `cen_${cen._id}`,
+                text: `${cen.name} is at ${cen.capacityUsed}% capacity`,
+                to: "/recycling",
+                kind: "warn",
+              });
+            }
+          }
+          setAlerts(next);
+        })
+        .catch(() => {});
+    };
+    loadAlerts();
+    const timer = setInterval(loadAlerts, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   function handleSearch(e) {
     e.preventDefault();
@@ -25,6 +95,8 @@ export default function Topbar() {
       navigate(`/categories?q=${encodeURIComponent(q)}`);
     } else if (["center", "hub", "andheri", "bandra", "borivali"].some((k) => lower.includes(k))) {
       navigate(`/recycling?q=${encodeURIComponent(q)}`);
+    } else if (["map", "fleet", "gps", "track", "eta"].some((k) => lower.includes(k))) {
+      navigate("/tracking");
     } else if (["bin", "issue", "complaint", "dumping", "overflow"].some((k) => lower.includes(k))) {
       navigate("/complaints");
     } else if (["reward", "voucher", "point", "certificate"].some((k) => lower.includes(k))) {
@@ -63,10 +135,55 @@ export default function Topbar() {
             name="q"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search bookings, waste types, centers…"
+            placeholder="Search bookings, map, waste types, centers…"
           />
         </form>
         <div className="topbar-right">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+            title="Toggle Dark / Light Mode"
+            aria-label="Toggle theme"
+          >
+            {theme === "dark" ? "☀️" : "🌙"}
+          </button>
+
+          <div className="notif-wrap">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setNotifOpen((v) => !v)}
+              title="Live Notifications"
+              aria-label="Notifications"
+            >
+              🔔
+              {alerts.length > 0 && <span className="notif-count">{alerts.length}</span>}
+            </button>
+            {notifOpen && (
+              <div className="card notif-pop">
+                <div className="card-head" style={{ marginBottom: "8px" }}>
+                  <h3>Live Alerts ({alerts.length})</h3>
+                  <button type="button" className="btn ghost sm" onClick={() => setNotifOpen(false)}>Close</button>
+                </div>
+                {alerts.length === 0 ? (
+                  <p className="muted" style={{ fontSize: ".86rem" }}>All clear! No urgent alerts.</p>
+                ) : (
+                  <ul className="list">
+                    {alerts.map((a) => (
+                      <li key={a.id}>
+                        <span className="dot" />
+                        <Link to={a.to} onClick={() => setNotifOpen(false)} style={{ fontSize: ".86rem" }}>
+                          {a.text}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+
           <span className="badge info">{shortZone(profile.zone)}</span>
           <button type="button" className="user user-btn" onClick={openEditor} title="Edit resident profile">
             <span className="avatar">{getInitials(profile.name)}</span>
@@ -86,7 +203,7 @@ export default function Topbar() {
               <button type="button" className="btn ghost sm" onClick={() => setEditing(false)}>Close</button>
             </div>
             <p style={{ marginBottom: "14px", fontSize: ".9rem" }}>
-              Save your details once so pickup forms and dashboard auto-fill for you.
+              Save your details once so you can quick-fill booking forms with one click.
             </p>
             <div className="form-grid">
               <div className="field">

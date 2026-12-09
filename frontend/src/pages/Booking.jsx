@@ -3,7 +3,17 @@ import { useSearchParams } from "react-router-dom";
 import api from "../api";
 import { useProfile } from "../profile.jsx";
 import ReceiptModal from "../components/ReceiptModal.jsx";
+import LiveMap from "../components/LiveMap.jsx";
 import { badgeClass, cap, fmtDate } from "../utils/impact.js";
+import {
+  ZONE_COORDS,
+  downloadICS,
+  estimateBookingImpact,
+  getNearestCenter,
+  getPickupCoords,
+  haversineKm,
+  interpolatePoint,
+} from "../utils/geo.js";
 
 const MATERIALS = ["organic", "plastic", "paper", "glass", "electronic"];
 const ZONES = [
@@ -28,6 +38,7 @@ export default function Booking() {
   const urlQuery = searchParams.get("q") || "";
 
   const [requests, setRequests] = useState([]);
+  const [centers, setCenters] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [receiptItem, setReceiptItem] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -36,6 +47,8 @@ export default function Booking() {
   const [toast, setToast] = useState({ type: "", text: "" });
   const [searchFilter, setSearchFilter] = useState(urlQuery);
   const [statusFilter, setStatusFilter] = useState("All");
+  const [truckProgress, setTruckProgress] = useState(0.42);
+  const [showMapPicker, setShowMapPicker] = useState(false);
 
   const [form, setForm] = useState({
     materials: MATERIALS.includes(initialMat) ? [initialMat] : [],
@@ -48,6 +61,8 @@ export default function Booking() {
     date: todayISO(),
     slot: SLOTS[0],
     notes: "",
+    lat: null,
+    lng: null,
   });
 
   function showToast(text, type = "ok") {
@@ -72,8 +87,9 @@ export default function Booking() {
   async function loadRequests() {
     setLoading(true);
     try {
-      const res = await api.get("/pickups");
+      const [res, cRes] = await Promise.all([api.get("/pickups"), api.get("/centers")]);
       setRequests(res.data);
+      setCenters(cRes.data);
       setSelectedId((prev) =>
         prev && res.data.some((r) => r._id === prev) ? prev : res.data[0]?._id || null
       );
@@ -90,6 +106,13 @@ export default function Booking() {
 
   useEffect(() => {
     loadRequests();
+  }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setTruckProgress((p) => (p >= 0.92 ? 0.18 : Number((p + 0.05).toFixed(2))));
+    }, 1800);
+    return () => clearInterval(id);
   }, []);
 
   function toggleMaterial(mat) {
@@ -113,8 +136,29 @@ export default function Booking() {
       date: todayISO(),
       slot: SLOTS[0],
       notes: "",
+      lat: null,
+      lng: null,
     });
     if (initialMat) setSearchParams({});
+  }
+
+  function detectGPS() {
+    if (!navigator.geolocation) {
+      showToast("GPS geolocation not supported in this browser.", "bad");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((prev) => ({
+          ...prev,
+          lat: Number(pos.coords.latitude.toFixed(5)),
+          lng: Number(pos.coords.longitude.toFixed(5)),
+        }));
+        setShowMapPicker(true);
+        showToast("GPS coordinates pinned on map!");
+      },
+      () => showToast("GPS permission denied or unavailable. Click on the map to pin manually.", "bad")
+    );
   }
 
   function fillFromProfile() {
@@ -209,6 +253,24 @@ export default function Booking() {
 
   const tracked = requests.find((r) => r._id === selectedId) || requests[0];
   const stage = tracked ? (stageOf[tracked.status] ?? -1) : -1;
+  const est = estimateBookingImpact(form.materials, form.quantity);
+  const pickerCenter =
+    form.lat && form.lng
+      ? [form.lat, form.lng]
+      : ZONE_COORDS[form.zone] || ZONE_COORDS["Zone A – Andheri"];
+
+  let routeInfo = null;
+  if (tracked) {
+    const pCoords = getPickupCoords(tracked);
+    const { center, distanceKm } = getNearestCenter(tracked, centers);
+    const truckCoords =
+      tracked.status === "On the way"
+        ? interpolatePoint([center.lat, center.lng], pCoords, truckProgress)
+        : [center.lat, center.lng];
+    const remKm = haversineKm(truckCoords, pCoords);
+    const etaMin = tracked.status === "Completed" ? 0 : Math.max(2, Math.round((remKm / 26) * 60));
+    routeInfo = { center, distanceKm, remKm, etaMin, pCoords };
+  }
 
   return (
     <>
@@ -362,6 +424,40 @@ export default function Booking() {
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 />
               </div>
+              <div className="field full">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                  <label>Pin exact pickup GPS on map (optional)</label>
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button type="button" className="btn ghost sm" onClick={detectGPS}>
+                      Detect My GPS
+                    </button>
+                    <button type="button" className="btn ghost sm" onClick={() => setShowMapPicker((v) => !v)}>
+                      {showMapPicker ? "Hide Map Picker" : "Pick on Map"}
+                    </button>
+                  </div>
+                </div>
+                {form.lat && form.lng && (
+                  <small className="muted">Pinned GPS: {form.lat}, {form.lng}</small>
+                )}
+                {showMapPicker && (
+                  <div style={{ marginTop: "8px" }}>
+                    <LiveMap
+                      mode="picker"
+                      height={200}
+                      pickerCoords={pickerCenter}
+                      onPickLocation={(lat, lng) => setForm((prev) => ({ ...prev, lat, lng }))}
+                    />
+                    <small className="muted">Click anywhere on the map to adjust your pickup pin.</small>
+                  </div>
+                )}
+              </div>
+              {form.materials.length > 0 && (
+                <div className="field full">
+                  <div className="tip" style={{ marginBottom: 0 }}>
+                    <b>Estimated Eco-Impact:</b> +{est.points} EcoPoints · ~{est.co2} kg CO₂ saved · Est. recycling value ₹{est.valueInr}
+                  </div>
+                </div>
+              )}
             </div>
             <p style={{ marginTop: "18px", display: "flex", gap: "10px", flexWrap: "wrap" }}>
               <button className="btn" type="submit" disabled={submitting}>
@@ -406,11 +502,27 @@ export default function Booking() {
                     </div>
                   )}
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", gap: "6px", flexWrap: "wrap" }}>
                   <h3>Tracking</h3>
-                  <button type="button" className="btn ghost sm" onClick={() => setReceiptItem(tracked)}>
-                    View / Print Receipt
-                  </button>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                    {(tracked.status === "Pending" || tracked.status === "On the way") && (
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() =>
+                          updateStatus(tracked._id, tracked.status === "Pending" ? "On the way" : "Completed")
+                        }
+                      >
+                        {tracked.status === "Pending" ? "Simulate Dispatch" : "Simulate Picked Up"}
+                      </button>
+                    )}
+                    <button type="button" className="btn ghost sm" onClick={() => downloadICS(tracked)}>
+                      Add to Calendar
+                    </button>
+                    <button type="button" className="btn ghost sm" onClick={() => setReceiptItem(tracked)}>
+                      Receipt
+                    </button>
+                  </div>
                 </div>
                 {tracked.status === "Cancelled" ? (
                   <p className="muted">This request was cancelled.</p>
@@ -424,14 +536,43 @@ export default function Booking() {
                     ))}
                   </ol>
                 )}
-                <div className="map" style={{ padding: "12px", textAlign: "center" }}>
-                  <div>
-                    <div>Dispatch Route: {tracked.zone}</div>
-                    <small className="muted" style={{ fontWeight: 400 }}>
-                      {tracked.notes ? `Collector note: ${tracked.notes}` : `Slot: ${tracked.slot}`}
-                    </small>
+                <LiveMap
+                  mode="route"
+                  height={220}
+                  pickup={tracked}
+                  centers={centers}
+                  progress={truckProgress}
+                />
+                {routeInfo && (
+                  <div className="telemetry-grid" style={{ marginTop: "10px" }}>
+                    <div className="tele-box">
+                      <small className="muted">Route Hub</small>
+                      <b>{routeInfo.center.name}</b>
+                    </div>
+                    <div className="tele-box">
+                      <small className="muted">Distance / ETA</small>
+                      <b>{routeInfo.remKm} km · {routeInfo.etaMin === 0 ? "Done" : `${routeInfo.etaMin}m`}</b>
+                    </div>
                   </div>
-                </div>
+                )}
+                {tracked.timeline && tracked.timeline.length > 0 && (
+                  <div style={{ marginTop: "12px" }}>
+                    <small className="muted" style={{ display: "block", marginBottom: "6px", fontWeight: 600 }}>
+                      Status Timeline
+                    </small>
+                    <ul className="list">
+                      {tracked.timeline.map((ev, idx) => (
+                        <li key={idx}>
+                          <span className="dot" />
+                          <div>
+                            <small style={{ color: "var(--ink)" }}><b>{ev.status}:</b> {ev.note}</small>
+                            <small>{new Date(ev.at).toLocaleString("en-IN")}</small>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </>
             ) : (
               <p className="muted">

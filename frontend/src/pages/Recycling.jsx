@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../api";
 import ReceiptModal from "../components/ReceiptModal.jsx";
+import LiveMap from "../components/LiveMap.jsx";
 import { badgeClass, calcImpact, cap, fmtDate } from "../utils/impact.js";
 
 const STATUS_FILTERS = ["All", "Completed", "Pending", "On the way", "Cancelled"];
@@ -70,6 +71,16 @@ export default function Recycling() {
       </div>
 
       {error && <p className="tip bad">{error}</p>}
+
+      {visibleCenters.length > 0 && (
+        <section className="card" style={{ marginBottom: "18px" }}>
+          <div className="card-head">
+            <h2>Recycling Drop-off Centers Map</h2>
+            <small className="muted">Click any ♻ marker for hours, address, and capacity</small>
+          </div>
+          <LiveMap mode="fleet" height={270} centers={visibleCenters} pickups={[]} />
+        </section>
+      )}
 
       <div className="toolbar">
         <strong style={{ fontSize: ".9rem" }}>Filter centers by material:</strong>

@@ -23,10 +23,28 @@ const DEFAULT_CATEGORIES = [
 ];
 
 const DEFAULT_CENTERS = [
-  { _id: "cen_andheri", name: "Green Hub Andheri", address: "12 MIDC Road, Andheri East", hours: "Mon-Sat 8am-6pm", phone: "022 4000 1101", accepts: ["Plastic", "Paper", "Electronic"], capacityUsed: 72 },
-  { _id: "cen_bandra", name: "EcoCycle Bandra", address: "8 Hill Road, Bandra West", hours: "Mon-Sun 7am-7pm", phone: "022 4000 1102", accepts: ["Glass", "Plastic", "Organic"], capacityUsed: 45 },
-  { _id: "cen_borivali", name: "Renew Point Borivali", address: "5 SV Road, Borivali West", hours: "Mon-Fri 9am-4pm", phone: "022 4000 1103", accepts: ["Paper", "Electronic"], capacityUsed: 91 },
+  { _id: "cen_andheri", name: "Green Hub Andheri", address: "12 MIDC Road, Andheri East", hours: "Mon-Sat 8am-6pm", phone: "022 4000 1101", accepts: ["Plastic", "Paper", "Electronic"], capacityUsed: 72, lat: 19.1197, lng: 72.8794 },
+  { _id: "cen_bandra", name: "EcoCycle Bandra", address: "8 Hill Road, Bandra West", hours: "Mon-Sun 7am-7pm", phone: "022 4000 1102", accepts: ["Glass", "Plastic", "Organic"], capacityUsed: 45, lat: 19.0544, lng: 72.8286 },
+  { _id: "cen_borivali", name: "Renew Point Borivali", address: "5 SV Road, Borivali West", hours: "Mon-Fri 9am-4pm", phone: "022 4000 1103", accepts: ["Paper", "Electronic"], capacityUsed: 91, lat: 19.2288, lng: 72.8541 },
 ];
+
+const ZONE_COORDS = {
+  "Zone A – Andheri": { lat: 19.1136, lng: 72.8697 },
+  "Zone B – Bandra": { lat: 19.0596, lng: 72.8295 },
+  "Zone C – Borivali": { lat: 19.2307, lng: 72.8567 },
+  "Zone D – Dadar": { lat: 19.0178, lng: 72.8478 },
+};
+
+function resolveCoords(zone, lat, lng) {
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  if (Number.isFinite(numLat) && Number.isFinite(numLng) && numLat !== 0 && numLng !== 0) {
+    return { lat: numLat, lng: numLng };
+  }
+  const base = ZONE_COORDS[zone] || ZONE_COORDS["Zone A – Andheri"];
+  const jitter = () => (Math.random() - 0.5) * 0.012;
+  return { lat: Number((base.lat + jitter()).toFixed(5)), lng: Number((base.lng + jitter()).toFixed(5)) };
+}
 
 const DEFAULT_COMPLAINTS = [
   {
@@ -204,8 +222,18 @@ async function syncOnMongoConnect() {
 async function createPickup(body) {
   const materials = Array.isArray(body.materials) ? body.materials : [];
   if (materials.length === 0) throw httpErr(400, "Please select at least one waste material.");
+  const coords = resolveCoords(body.zone, body.lat, body.lng);
+  const now = new Date().toISOString();
+  const initialTimeline = [{ status: "Pending", note: "Pickup request received", at: now }];
+
   if (isMongoReady()) {
-    const created = await Pickup.create({ ...body, materials });
+    const created = await Pickup.create({
+      ...body,
+      materials,
+      lat: coords.lat,
+      lng: coords.lng,
+      timeline: initialTimeline,
+    });
     const plain = toPlain(created);
     const db = readLocalDB();
     db.pickups = [plain, ...db.pickups.filter((p) => String(p._id) !== String(plain._id))];
@@ -217,7 +245,6 @@ async function createPickup(body) {
   }
   const parsedDate = new Date(body.date);
   if (Number.isNaN(parsedDate.getTime())) throw httpErr(400, "Invalid pickup date.");
-  const now = new Date().toISOString();
   const doc = {
     _id: crypto.randomBytes(12).toString("hex"),
     name: String(body.name).trim(),
@@ -230,9 +257,12 @@ async function createPickup(body) {
     date: parsedDate.toISOString(),
     slot: body.slot || "",
     notes: body.notes || "",
+    lat: coords.lat,
+    lng: coords.lng,
     collectorName: body.collectorName || "",
     vehicleNo: body.vehicleNo || "",
     collectedKg: body.collectedKg ? Number(body.collectedKg) : undefined,
+    timeline: initialTimeline,
     status: VALID_STATUSES.includes(body.status) ? body.status : "Pending",
     createdAt: now,
     updatedAt: now,
@@ -290,8 +320,23 @@ async function updatePickup(id, patch) {
   if (patch.collectedKg !== undefined && patch.collectedKg !== "") clean.collectedKg = Number(patch.collectedKg);
   if (patch.notes !== undefined) clean.notes = String(patch.notes);
 
+  const now = new Date().toISOString();
+  const timelineNote =
+    clean.status === "On the way"
+      ? `Collector ${clean.collectorName || "assigned"} is on the way${clean.vehicleNo ? ` (${clean.vehicleNo})` : ""}`
+      : clean.status === "Completed"
+      ? `Waste picked up${clean.collectedKg ? ` (${clean.collectedKg} kg verified)` : ""}`
+      : clean.status === "Cancelled"
+      ? "Pickup request cancelled"
+      : clean.status
+      ? `Status updated to ${clean.status}`
+      : "";
+
   if (isMongoReady()) {
-    const p = await Pickup.findByIdAndUpdate(id, clean, { new: true, runValidators: true }).lean();
+    const updateQuery = timelineNote
+      ? { $set: clean, $push: { timeline: { status: clean.status, note: timelineNote, at: now } } }
+      : { $set: clean };
+    const p = await Pickup.findByIdAndUpdate(id, updateQuery, { new: true, runValidators: true }).lean();
     if (!p) throw httpErr(404, "Not found");
     const db = readLocalDB();
     db.pickups = db.pickups.map((item) => (String(item._id) === String(id) ? p : item));
@@ -301,7 +346,11 @@ async function updatePickup(id, patch) {
   const db = readLocalDB();
   const item = db.pickups.find((p) => String(p._id) === String(id));
   if (!item) throw httpErr(404, "Not found");
-  Object.assign(item, clean, { updatedAt: new Date().toISOString() });
+  Object.assign(item, clean, { updatedAt: now });
+  if (timelineNote) {
+    item.timeline = Array.isArray(item.timeline) ? item.timeline : [];
+    item.timeline.push({ status: clean.status, note: timelineNote, at: now });
+  }
   db.pendingOps.push({ type: "updatePickup", id: String(id), patch: clean });
   writeLocalDB(db);
   return item;
@@ -355,12 +404,17 @@ async function listCategories({ q, tag } = {}) {
 }
 
 async function listCenters() {
-  if (isMongoReady()) return Center.find().lean();
-  return readLocalDB().centers;
+  const rows = isMongoReady() ? await Center.find().lean() : readLocalDB().centers;
+  return rows.map((c) => {
+    if (Number.isFinite(c.lat) && Number.isFinite(c.lng)) return c;
+    const match = DEFAULT_CENTERS.find((d) => d.name === c.name) || DEFAULT_CENTERS[0];
+    return { ...c, lat: match.lat, lng: match.lng };
+  });
 }
 
 async function createCenter(body) {
   if (!body.name || !String(body.name).trim()) throw httpErr(400, "Center name is required.");
+  const coords = resolveCoords(body.zone || "Zone D – Dadar", body.lat, body.lng);
   const payload = {
     name: String(body.name).trim(),
     address: String(body.address || "").trim(),
@@ -368,6 +422,8 @@ async function createCenter(body) {
     phone: String(body.phone || "").trim(),
     accepts: Array.isArray(body.accepts) && body.accepts.length ? body.accepts : ["Plastic", "Paper"],
     capacityUsed: Math.min(100, Math.max(0, Number(body.capacityUsed || 0))),
+    lat: coords.lat,
+    lng: coords.lng,
   };
   if (isMongoReady()) {
     const created = await Center.create(payload);

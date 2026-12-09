@@ -1,5 +1,14 @@
 const mongoose = require("mongoose");
 
+const timelineSchema = new mongoose.Schema(
+  {
+    status: { type: String, required: true },
+    note: String,
+    at: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const pickupSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
@@ -12,9 +21,12 @@ const pickupSchema = new mongoose.Schema(
     date: { type: Date, required: true },
     slot: String,
     notes: String,
+    lat: Number,
+    lng: Number,
     collectorName: String,
     vehicleNo: String,
     collectedKg: Number,
+    timeline: { type: [timelineSchema], default: [] },
     status: {
       type: String,
       enum: ["Pending", "On the way", "Completed", "Cancelled"],

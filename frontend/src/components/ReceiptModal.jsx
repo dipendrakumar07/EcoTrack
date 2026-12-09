@@ -1,4 +1,5 @@
 import { badgeClass, cap, fmtDate, QTY_KG } from "../utils/impact.js";
+import { downloadICS } from "../utils/geo.js";
 
 export default function ReceiptModal({ pickup, onClose }) {
   if (!pickup) return null;
@@ -49,7 +50,8 @@ export default function ReceiptModal({ pickup, onClose }) {
           </div>
         </div>
 
-        <div className="no-print" style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "16px" }}>
+        <div className="no-print" style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "16px", flexWrap: "wrap" }}>
+          <button type="button" className="btn ghost" onClick={() => downloadICS(pickup)}>Add to Calendar (.ics)</button>
           <button type="button" className="btn ghost" onClick={onClose}>Close</button>
           <button type="button" className="btn" onClick={() => window.print()}>Print / Save PDF</button>
         </div>

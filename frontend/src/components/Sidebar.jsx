@@ -7,19 +7,21 @@ const icons = {
   c: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
   b: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>,
   r: <path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" />,
+  m: <><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>,
   f: <><path d="M12 9v4M12 17h.01" /><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /></>,
   g: <><path d="M20 12v10H4V12" /><path d="M2 7h20v5H2z" /><path d="M12 22V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7Zm0 0h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7Z" /></>,
   i: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   a: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" /></>,
 };
 const links = [
-  ["/", "Dashboard", "d"],
-  ["/categories", "Categories & Quiz", "c"],
-  ["/booking", "Pickup Booking", "b"],
-  ["/recycling", "Recycling Centers", "r"],
+  ["/", "Waste Dashboard", "d"],
+  ["/categories", "Waste Categories & Services", "c"],
+  ["/booking", "Pickup Booking & Tracking", "b"],
+  ["/recycling", "Recycling & Operations", "r"],
+  ["/insights", "AI Recycling Insights", "i"],
+  ["/tracking", "Live Fleet Map", "m"],
   ["/complaints", "Report Issue", "f"],
   ["/rewards", "EcoRewards", "g"],
-  ["/insights", "AI Insights", "i"],
   ["/admin", "Collector & Admin", "a"],
 ];
 export const Icon = ({ name }) => (
@@ -65,7 +67,7 @@ export default function Sidebar() {
       ? `Local Saved${status.pendingSync ? ` (${status.pendingSync} queued)` : ""}`
       : status.mode === "checking"
       ? "Checking sync…"
-      : "Backend offline";
+      : "Standalone Demo (localStorage)";
 
   return (
     <aside className="sidebar">

@@ -1,44 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../api";
+import { MOCK_CATEGORIES } from "../data/mockData.js";
 
-const FALLBACK_CATEGORIES = [
-  {
-    name: "Organic",
-    description: "Food scraps, garden trimmings and other biodegradable material.",
-    tags: ["Compostable"],
-    frequency: "Daily",
-    hazardous: false,
-  },
-  {
-    name: "Plastic",
-    description: "Bottles, wrappers and containers. Rinse and dry before handing over.",
-    tags: ["Recyclable"],
-    frequency: "Twice weekly",
-    hazardous: false,
-  },
-  {
-    name: "Paper",
-    description: "Dry paper and cardboard. Keep it clean and flat.",
-    tags: ["Recyclable"],
-    frequency: "Weekly",
-    hazardous: false,
-  },
-  {
-    name: "Glass",
-    description: "Bottles and jars. Wrap broken pieces in paper and label them.",
-    tags: ["Recyclable"],
-    frequency: "Weekly",
-    hazardous: false,
-  },
-  {
-    name: "Electronic",
-    description: "Old devices and batteries need certified handling.",
-    tags: ["Hazardous"],
-    frequency: "On request",
-    hazardous: true,
-  },
-];
+const FALLBACK_CATEGORIES = MOCK_CATEGORIES;
 
 const VISUALS = {
   organic: { icon: "🌿", cls: "c-org", service: "Doorstep pickup", items: ["Vegetable peels, leftovers", "Leaves and flowers"] },
@@ -49,6 +14,14 @@ const VISUALS = {
 };
 
 const QUICK_TAGS = ["All", "Recyclable", "Hazardous", "Compostable"];
+const DAY_FILTERS = ["All days", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "On request"];
+const ZONE_FILTERS = [
+  "All locations",
+  "Zone A – Andheri",
+  "Zone B – Bandra",
+  "Zone C – Borivali",
+  "Zone D – Dadar",
+];
 
 const QUIZ_QUESTIONS = [
   {
@@ -82,6 +55,8 @@ export default function Categories() {
   const [categories, setCategories] = useState([]);
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [service, setService] = useState("");
+  const [pickupDay, setPickupDay] = useState("All days");
+  const [zoneLoc, setZoneLoc] = useState("All locations");
   const [activeTag, setActiveTag] = useState("All");
   const [offlineNote, setOfflineNote] = useState("");
   const [quizAnswers, setQuizAnswers] = useState({});
@@ -108,7 +83,16 @@ export default function Categories() {
     };
   }, []);
 
-  const filtered = categories.filter((c) => {
+  const enriched = categories.map((c) => {
+    const fallback = MOCK_CATEGORIES.find((m) => m.name.toLowerCase() === c.name.toLowerCase());
+    return {
+      ...c,
+      pickupDays: c.pickupDays || fallback?.pickupDays || ["Mon", "Wed", "Sat"],
+      zones: c.zones || fallback?.zones || ZONE_FILTERS.slice(1),
+    };
+  });
+
+  const filtered = enriched.filter((c) => {
     const key = c.name.toLowerCase();
     const meta = VISUALS[key] || { service: "Doorstep pickup", items: [] };
     const matchesQuery =
@@ -118,7 +102,9 @@ export default function Categories() {
       meta.items.some((item) => item.toLowerCase().includes(query.toLowerCase()));
     const matchesTag = activeTag === "All" || (c.tags || []).includes(activeTag);
     const matchesService = !service || service === "Bulk collection" || meta.service === service;
-    return matchesQuery && matchesTag && matchesService;
+    const matchesDay = pickupDay === "All days" || (c.pickupDays || []).includes(pickupDay);
+    const matchesZone = zoneLoc === "All locations" || (c.zones || []).includes(zoneLoc);
+    return matchesQuery && matchesTag && matchesService && matchesDay && matchesZone;
   });
 
   return (
@@ -126,7 +112,7 @@ export default function Categories() {
       <div className="page-head">
         <div>
           <h1>Waste Categories &amp; Services</h1>
-          <p>Know what goes where and pick a waste type to book a collection.</p>
+          <p>Collection-zone directory with waste category, pickup day, and location filters.</p>
         </div>
         <Link className="btn" to="/booking">Book a pickup</Link>
       </div>
@@ -144,6 +130,18 @@ export default function Categories() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search waste type or item…"
         />
+        <label htmlFor="cat-day" hidden>Pickup Day</label>
+        <select id="cat-day" value={pickupDay} onChange={(e) => setPickupDay(e.target.value)}>
+          {DAY_FILTERS.map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
+        </select>
+        <label htmlFor="cat-zone" hidden>Location / Zone</label>
+        <select id="cat-zone" value={zoneLoc} onChange={(e) => setZoneLoc(e.target.value)}>
+          {ZONE_FILTERS.map((z) => (
+            <option key={z} value={z}>{z}</option>
+          ))}
+        </select>
         <label htmlFor="cat-f" hidden>Service</label>
         <select id="cat-f" name="service" value={service} onChange={(e) => setService(e.target.value)}>
           <option value="">All services</option>
@@ -187,6 +185,9 @@ export default function Categories() {
                 {(cat.tags || []).join(", ") || "Recyclable"}
               </span>{" "}
               <span className="badge info">{cat.frequency || "Weekly"}</span>
+              <div style={{ marginTop: "8px", fontSize: ".8rem" }} className="muted">
+                Days: {(cat.pickupDays || []).join(", ")} · Zones: {(cat.zones || []).map((z) => z.split("–")[0].trim()).join(", ")}
+              </div>
               <p style={{ marginTop: "14px" }}>
                 <Link className="btn sm" to={`/booking?material=${encodeURIComponent(key)}`}>
                   Book pickup
