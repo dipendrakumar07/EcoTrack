@@ -13,6 +13,7 @@ const ZONES = [
   "Zone D – Dadar",
 ];
 const QUANTITIES = ["Under 5 kg", "5–20 kg", "20–50 kg", "Over 50 kg"];
+const RECURRING_OPTS = ["One-time", "Weekly", "Bi-weekly", "Monthly"];
 const SLOTS = ["7–9 am", "9–12 pm", "12–3 pm", "3–6 pm"];
 const STATUS_FILTERS = ["All", "Pending", "On the way", "Completed", "Cancelled"];
 
@@ -38,11 +39,12 @@ export default function Booking() {
 
   const [form, setForm] = useState({
     materials: MATERIALS.includes(initialMat) ? [initialMat] : [],
-    name: profile.name || "",
-    phone: profile.phone || "",
-    address: profile.address || "",
-    zone: profile.zone || "",
+    name: "",
+    phone: "",
+    address: "",
+    zone: "",
     quantity: QUANTITIES[0],
+    recurring: RECURRING_OPTS[0],
     date: todayISO(),
     slot: SLOTS[0],
     notes: "",
@@ -56,16 +58,6 @@ export default function Booking() {
   useEffect(() => {
     setSearchFilter(urlQuery);
   }, [urlQuery]);
-
-  useEffect(() => {
-    setForm((prev) => ({
-      ...prev,
-      name: prev.name || profile.name || "",
-      phone: prev.phone || profile.phone || "",
-      address: prev.address || profile.address || "",
-      zone: prev.zone || profile.zone || "",
-    }));
-  }, [profile]);
 
   useEffect(() => {
     if (MATERIALS.includes(initialMat)) {
@@ -112,15 +104,27 @@ export default function Booking() {
   function resetForm() {
     setForm({
       materials: [],
-      name: profile.name || "",
-      phone: profile.phone || "",
-      address: profile.address || "",
-      zone: profile.zone || "",
+      name: "",
+      phone: "",
+      address: "",
+      zone: "",
       quantity: QUANTITIES[0],
+      recurring: RECURRING_OPTS[0],
       date: todayISO(),
       slot: SLOTS[0],
       notes: "",
     });
+    if (initialMat) setSearchParams({});
+  }
+
+  function fillFromProfile() {
+    setForm((prev) => ({
+      ...prev,
+      name: profile.name || "",
+      phone: profile.phone || "",
+      address: profile.address || "",
+      zone: profile.zone || "",
+    }));
   }
 
   async function handleSubmit(e) {
@@ -335,6 +339,19 @@ export default function Booking() {
                 </select>
               </div>
               <div className="field full">
+                <label htmlFor="rec">Pickup frequency</label>
+                <select
+                  id="rec"
+                  name="recurring"
+                  value={form.recurring}
+                  onChange={(e) => setForm({ ...form, recurring: e.target.value })}
+                >
+                  {RECURRING_OPTS.map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field full">
                 <label htmlFor="notes">Notes for the collector</label>
                 <textarea
                   id="notes"
@@ -350,6 +367,11 @@ export default function Booking() {
               <button className="btn" type="submit" disabled={submitting}>
                 {submitting ? "Saving..." : "Confirm booking"}
               </button>
+              {profile.name?.trim() && (
+                <button className="btn ghost" type="button" onClick={fillFromProfile}>
+                  Use saved profile
+                </button>
+              )}
               <button className="btn ghost" type="button" onClick={resetForm}>
                 Clear form
               </button>
@@ -375,8 +397,14 @@ export default function Booking() {
                   {tracked.address}, {tracked.zone}
                   <br />
                   <small className="muted">
-                    Request ID: #{tracked._id.slice(-6).toUpperCase()} · {tracked.quantity || "Standard"}
+                    Request ID: #{tracked._id.slice(-6).toUpperCase()} · {tracked.quantity || "Standard"} · {tracked.recurring || "One-time"}
                   </small>
+                  {tracked.collectorName && (
+                    <div style={{ marginTop: "4px", fontSize: ".86rem" }}>
+                      Collector: <b>{tracked.collectorName}</b> {tracked.vehicleNo ? `(${tracked.vehicleNo})` : ""}
+                      {tracked.collectedKg ? ` · Verified: ${tracked.collectedKg} kg` : ""}
+                    </div>
+                  )}
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
                   <h3>Tracking</h3>

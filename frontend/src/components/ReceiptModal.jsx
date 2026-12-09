@@ -33,7 +33,9 @@ export default function ReceiptModal({ pickup, onClose }) {
             <div><small className="muted">Phone Number</small><b>{pickup.phone}</b></div>
             <div style={{ gridColumn: "1 / -1" }}><small className="muted">Pickup Address &amp; Zone</small><b>{pickup.address}, {pickup.zone}</b></div>
             <div><small className="muted">Waste Materials</small><b>{(pickup.materials || []).map(cap).join(", ") || "Mixed"}</b></div>
-            <div><small className="muted">Approx. Weight</small><b>{pickup.quantity || `~${estKg} kg`}</b></div>
+            <div><small className="muted">Approx. / Verified Weight</small><b>{pickup.collectedKg ? `${pickup.collectedKg} kg (Verified)` : pickup.quantity || `~${estKg} kg`}</b></div>
+            <div><small className="muted">Frequency</small><b>{pickup.recurring || "One-time"}</b></div>
+            <div><small className="muted">Assigned Collector</small><b>{pickup.collectorName ? `${pickup.collectorName}${pickup.vehicleNo ? ` (${pickup.vehicleNo})` : ""}` : "Pending Assignment"}</b></div>
             {pickup.notes && (
               <div style={{ gridColumn: "1 / -1" }}><small className="muted">Collector Notes</small><b>{pickup.notes}</b></div>
             )}

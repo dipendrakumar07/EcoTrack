@@ -21,10 +21,16 @@ export default function Topbar() {
     const q = query.trim();
     if (!q) return;
     const lower = q.toLowerCase();
-    if (["organic", "plastic", "paper", "glass", "electronic", "e-waste", "hazardous", "compostable"].some((k) => lower.includes(k))) {
+    if (["organic", "plastic", "paper", "glass", "electronic", "e-waste", "hazardous", "compostable", "quiz"].some((k) => lower.includes(k))) {
       navigate(`/categories?q=${encodeURIComponent(q)}`);
     } else if (["center", "hub", "andheri", "bandra", "borivali"].some((k) => lower.includes(k))) {
       navigate(`/recycling?q=${encodeURIComponent(q)}`);
+    } else if (["bin", "issue", "complaint", "dumping", "overflow"].some((k) => lower.includes(k))) {
+      navigate("/complaints");
+    } else if (["reward", "voucher", "point", "certificate"].some((k) => lower.includes(k))) {
+      navigate("/rewards");
+    } else if (["admin", "dispatch", "collector", "truck"].some((k) => lower.includes(k))) {
+      navigate("/admin");
     } else {
       navigate(`/booking?q=${encodeURIComponent(q)}`);
     }

@@ -50,6 +50,33 @@ const VISUALS = {
 
 const QUICK_TAGS = ["All", "Recyclable", "Hazardous", "Compostable"];
 
+const QUIZ_QUESTIONS = [
+  {
+    q: "Where should a greasy, food-stained pizza box go?",
+    opts: ["Dry Paper Recycling", "Organic / Compost (tear off clean lid for Paper)", "Glass Bin"],
+    ans: 1,
+    tip: "Oil and cheese spoil paper pulp; compost greasy parts and recycle only clean cardboard.",
+  },
+  {
+    q: "Which items are NOT accepted in regular Glass waste?",
+    opts: ["Jam jars and glass bottles", "Mirrors and tube lights / bulbs", "Clean sauce bottles"],
+    ans: 1,
+    tip: "Mirrors and bulbs have coatings/mercury and require special handling, not standard glass recycling.",
+  },
+  {
+    q: "How should old phone batteries and chargers be disposed?",
+    opts: ["Hand over via Electronic (Hazardous) pickup", "Throw in dry plastic bin", "Mix with organic peels"],
+    ans: 0,
+    tip: "Batteries contain toxic metals and must go through certified E-waste channels.",
+  },
+  {
+    q: "Before handing over plastic milk pouches or bottles, you should:",
+    opts: ["Crush them while wet with milk", "Rinse and dry them", "Wrap them in wet kitchen waste"],
+    ans: 1,
+    tip: "Rinsing and drying prevents foul odors and keeps the recyclable batch clean.",
+  },
+];
+
 export default function Categories() {
   const [searchParams] = useSearchParams();
   const [categories, setCategories] = useState([]);
@@ -57,6 +84,7 @@ export default function Categories() {
   const [service, setService] = useState("");
   const [activeTag, setActiveTag] = useState("All");
   const [offlineNote, setOfflineNote] = useState("");
+  const [quizAnswers, setQuizAnswers] = useState({});
 
   useEffect(() => {
     setQuery(searchParams.get("q") || "");
@@ -187,6 +215,56 @@ export default function Categories() {
       {filtered.length === 0 && (
         <p className="muted">No waste categories match "{query}". Try clearing your filters.</p>
       )}
+
+      <section className="card" style={{ marginTop: "18px" }}>
+        <div className="card-head">
+          <h2>Interactive Segregation Quiz</h2>
+          <span className="badge info">
+            Score: {Object.entries(quizAnswers).filter(([qi, optIdx]) => QUIZ_QUESTIONS[qi].ans === optIdx).length} / {QUIZ_QUESTIONS.length}
+          </span>
+        </div>
+        <div className="grid g2" style={{ marginBottom: 0 }}>
+          {QUIZ_QUESTIONS.map((item, qi) => {
+            const picked = quizAnswers[qi];
+            return (
+              <div className="confirm" key={item.q} style={{ marginBottom: 0 }}>
+                <b style={{ display: "block", marginBottom: "8px", color: "var(--ink)" }}>
+                  {qi + 1}. {item.q}
+                </b>
+                <div className="quiz-opts">
+                  {item.opts.map((opt, oi) => {
+                    const isPicked = picked === oi;
+                    const cls =
+                      picked === undefined
+                        ? "quiz-opt"
+                        : oi === item.ans
+                        ? "quiz-opt right"
+                        : isPicked
+                        ? "quiz-opt wrong"
+                        : "quiz-opt";
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        className={cls}
+                        onClick={() => setQuizAnswers({ ...quizAnswers, [qi]: oi })}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+                {picked !== undefined && (
+                  <small className="muted" style={{ display: "block", marginTop: "8px" }}>
+                    {picked === item.ans ? "Correct! " : "Tip: "}
+                    {item.tip}
+                  </small>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </>
   );
 }

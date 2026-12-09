@@ -62,6 +62,8 @@ app.get("/", (req, res) =>
 app.use("/api/pickups", require("./routes/pickups"));
 app.use("/api/categories", require("./routes/categories"));
 app.use("/api/centers", require("./routes/centers"));
+app.use("/api/complaints", require("./routes/complaints"));
+app.use("/api/rewards", require("./routes/rewards"));
 app.use("/api/stats", require("./routes/stats"));
 
 connectDB();

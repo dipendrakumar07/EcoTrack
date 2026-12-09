@@ -6,10 +6,13 @@ const mongoose = require("mongoose");
 const Pickup = require("./models/Pickup");
 const Category = require("./models/Category");
 const Center = require("./models/Center");
+const Complaint = require("./models/Complaint");
+const Redemption = require("./models/Redemption");
 
 const DATA_DIR = path.join(__dirname, "data");
 const DATA_FILE = path.join(DATA_DIR, "db.json");
 const VALID_STATUSES = ["Pending", "On the way", "Completed", "Cancelled"];
+const VALID_COMPLAINT_STATUSES = ["Open", "In Progress", "Resolved"];
 
 const DEFAULT_CATEGORIES = [
   { _id: "cat_organic", name: "Organic", description: "Food scraps and garden trimmings.", tags: ["Compostable"], frequency: "Daily", hazardous: false },
@@ -25,6 +28,44 @@ const DEFAULT_CENTERS = [
   { _id: "cen_borivali", name: "Renew Point Borivali", address: "5 SV Road, Borivali West", hours: "Mon-Fri 9am-4pm", phone: "022 4000 1103", accepts: ["Paper", "Electronic"], capacityUsed: 91 },
 ];
 
+const DEFAULT_COMPLAINTS = [
+  {
+    _id: "6b17d0315e1ff1140286c001",
+    issueType: "Overflowing Bin",
+    zone: "Zone B – Bandra",
+    location: "Near Hill Road Junction, Opp. Bus Stop",
+    severity: "High",
+    description: "Public dry-waste bin has been full since morning; needs urgent clearance.",
+    reporterName: "Rohan Verma",
+    reporterPhone: "9820112233",
+    status: "In Progress",
+    resolutionNote: "Dispatched compact van MH-02-EC-208.",
+    createdAt: new Date(Date.now() - 86400000).toISOString(),
+    updatedAt: new Date(Date.now() - 43200000).toISOString(),
+  },
+  {
+    _id: "6b17d0315e1ff1140286c002",
+    issueType: "Illegal Dumping",
+    zone: "Zone C – Borivali",
+    location: "Lane 4, Behind SV Market",
+    severity: "Medium",
+    description: "Construction cardboard and plastic sacks left near streetlight.",
+    reporterName: "Priya Nair",
+    reporterPhone: "9819445566",
+    status: "Open",
+    resolutionNote: "",
+    createdAt: new Date(Date.now() - 36000000).toISOString(),
+    updatedAt: new Date(Date.now() - 36000000).toISOString(),
+  },
+];
+
+const REWARD_CATALOG = [
+  { id: "rew_compost", title: "Organic Compost Bag (5 kg)", pointsCost: 100, prefix: "COMP", desc: "Nutrient-rich municipal compost for home plants & gardens." },
+  { id: "rew_jute", title: "Reusable Jute & Cloth Bag Kit", pointsCost: 150, prefix: "JUTE", desc: "Set of 3 heavy-duty washable grocery & segregation bags." },
+  { id: "rew_tax", title: "Municipal Property Rebate (₹150)", pointsCost: 250, prefix: "REBATE", desc: "Direct ₹150 credit voucher toward quarterly civic charges." },
+  { id: "rew_bin", title: "Home Composting Bin (30% Off)", pointsCost: 300, prefix: "CBIN", desc: "Discount coupon for an odor-free 25L kitchen composter." },
+];
+
 function isMongoReady() {
   return mongoose.connection.readyState === 1;
 }
@@ -32,7 +73,14 @@ function isMongoReady() {
 function readLocalDB() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(DATA_FILE)) {
-    const initial = { pickups: [], categories: DEFAULT_CATEGORIES, centers: DEFAULT_CENTERS, pendingOps: [] };
+    const initial = {
+      pickups: [],
+      categories: DEFAULT_CATEGORIES,
+      centers: DEFAULT_CENTERS,
+      complaints: DEFAULT_COMPLAINTS,
+      redemptions: [],
+      pendingOps: [],
+    };
     fs.writeFileSync(DATA_FILE, JSON.stringify(initial, null, 2));
     return initial;
   }
@@ -41,6 +89,8 @@ function readLocalDB() {
     pickups: Array.isArray(parsed.pickups) ? parsed.pickups : [],
     categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : DEFAULT_CATEGORIES,
     centers: Array.isArray(parsed.centers) && parsed.centers.length ? parsed.centers : DEFAULT_CENTERS,
+    complaints: Array.isArray(parsed.complaints) ? parsed.complaints : DEFAULT_COMPLAINTS,
+    redemptions: Array.isArray(parsed.redemptions) ? parsed.redemptions : [],
     pendingOps: Array.isArray(parsed.pendingOps) ? parsed.pendingOps : [],
   };
 }
@@ -66,21 +116,26 @@ async function syncOnMongoConnect() {
   if (!isMongoReady() || isSyncing) return;
   isSyncing = true;
   try {
-    // 1. Auto-seed categories & centers in Atlas if empty
-    const [catCount, cenCount] = await Promise.all([Category.countDocuments(), Center.countDocuments()]);
+    const [catCount, cenCount, cmpCount] = await Promise.all([
+      Category.countDocuments(),
+      Center.countDocuments(),
+      Complaint.countDocuments(),
+    ]);
     if (catCount === 0) {
       await Category.insertMany(DEFAULT_CATEGORIES.map(({ _id, ...rest }) => rest));
     }
     if (cenCount === 0) {
       await Center.insertMany(DEFAULT_CENTERS.map(({ _id, ...rest }) => rest));
     }
+    if (cmpCount === 0) {
+      await Complaint.insertMany(DEFAULT_COMPLAINTS.map(({ _id, ...rest }) => rest));
+    }
 
-    // 2. Replay any offline pending operations into MongoDB Atlas
     const db = readLocalDB();
     if (db.pendingOps.length > 0) {
       for (const op of db.pendingOps) {
         if (op.type === "create") {
-          const doc = db.pickups.find((p) => p._id === op.id);
+          const doc = db.pickups.find((p) => String(p._id) === String(op.id));
           if (doc) {
             const { _id, ...fields } = doc;
             if (mongoose.Types.ObjectId.isValid(_id)) {
@@ -89,26 +144,55 @@ async function syncOnMongoConnect() {
               await Pickup.create(fields);
             }
           }
+        } else if (op.type === "updatePickup" && mongoose.Types.ObjectId.isValid(op.id)) {
+          await Pickup.findByIdAndUpdate(op.id, op.patch, { runValidators: true });
         } else if (op.type === "status" && mongoose.Types.ObjectId.isValid(op.id)) {
           await Pickup.findByIdAndUpdate(op.id, { status: op.status }, { runValidators: true });
         } else if (op.type === "delete" && mongoose.Types.ObjectId.isValid(op.id)) {
           await Pickup.findByIdAndDelete(op.id);
+        } else if (op.type === "createComplaint") {
+          const cdoc = db.complaints.find((c) => String(c._id) === String(op.id));
+          if (cdoc) {
+            const { _id, ...fields } = cdoc;
+            if (mongoose.Types.ObjectId.isValid(_id)) {
+              await Complaint.updateOne({ _id }, { $setOnInsert: { _id, ...fields } }, { upsert: true });
+            } else {
+              await Complaint.create(fields);
+            }
+          }
+        } else if (op.type === "updateComplaint" && mongoose.Types.ObjectId.isValid(op.id)) {
+          await Complaint.findByIdAndUpdate(op.id, op.patch, { runValidators: true });
+        } else if (op.type === "deleteComplaint" && mongoose.Types.ObjectId.isValid(op.id)) {
+          await Complaint.findByIdAndDelete(op.id);
+        } else if (op.type === "createRedemption") {
+          const rdoc = db.redemptions.find((r) => String(r._id) === String(op.id));
+          if (rdoc) {
+            const { _id, ...fields } = rdoc;
+            if (mongoose.Types.ObjectId.isValid(_id)) {
+              await Redemption.updateOne({ _id }, { $setOnInsert: { _id, ...fields } }, { upsert: true });
+            } else {
+              await Redemption.create(fields);
+            }
+          }
         }
       }
       db.pendingOps = [];
     }
 
-    // 3. Refresh local mirror from MongoDB Atlas so offline fallback always has full permanent data
-    const [allPickups, allCats, allCens] = await Promise.all([
+    const [allPickups, allCats, allCens, allComplaints, allRedemptions] = await Promise.all([
       Pickup.find().sort({ createdAt: -1 }).lean(),
       Category.find().lean(),
       Center.find().lean(),
+      Complaint.find().sort({ createdAt: -1 }).lean(),
+      Redemption.find().sort({ createdAt: -1 }).lean(),
     ]);
     db.pickups = allPickups;
     if (allCats.length) db.categories = allCats;
     if (allCens.length) db.centers = allCens;
+    db.complaints = allComplaints;
+    db.redemptions = allRedemptions;
     writeLocalDB(db);
-    console.log(`Synced local mirror (${allPickups.length} pickups) with MongoDB Atlas.`);
+    console.log(`Synced local mirror (${allPickups.length} pickups, ${allComplaints.length} complaints) with MongoDB Atlas.`);
   } catch (err) {
     console.warn("Cloud sync warning:", err.message);
   } finally {
@@ -116,11 +200,10 @@ async function syncOnMongoConnect() {
   }
 }
 
+// --- PICKUPS ---
 async function createPickup(body) {
   const materials = Array.isArray(body.materials) ? body.materials : [];
-  if (materials.length === 0) {
-    throw httpErr(400, "Please select at least one waste material.");
-  }
+  if (materials.length === 0) throw httpErr(400, "Please select at least one waste material.");
   if (isMongoReady()) {
     const created = await Pickup.create({ ...body, materials });
     const plain = toPlain(created);
@@ -130,14 +213,10 @@ async function createPickup(body) {
     return created;
   }
   for (const field of ["name", "phone", "address", "zone", "date"]) {
-    if (!body[field] || !String(body[field]).trim()) {
-      throw httpErr(400, `Path \`${field}\` is required.`);
-    }
+    if (!body[field] || !String(body[field]).trim()) throw httpErr(400, `Path \`${field}\` is required.`);
   }
   const parsedDate = new Date(body.date);
-  if (Number.isNaN(parsedDate.getTime())) {
-    throw httpErr(400, "Invalid pickup date.");
-  }
+  if (Number.isNaN(parsedDate.getTime())) throw httpErr(400, "Invalid pickup date.");
   const now = new Date().toISOString();
   const doc = {
     _id: crypto.randomBytes(12).toString("hex"),
@@ -147,9 +226,13 @@ async function createPickup(body) {
     zone: String(body.zone).trim(),
     materials,
     quantity: body.quantity || "",
+    recurring: body.recurring || "One-time",
     date: parsedDate.toISOString(),
     slot: body.slot || "",
     notes: body.notes || "",
+    collectorName: body.collectorName || "",
+    vehicleNo: body.vehicleNo || "",
+    collectedKg: body.collectedKg ? Number(body.collectedKg) : undefined,
     status: VALID_STATUSES.includes(body.status) ? body.status : "Pending",
     createdAt: now,
     updatedAt: now,
@@ -167,7 +250,7 @@ async function listPickups({ status, q } = {}) {
     if (status) filter.status = status;
     if (q) {
       const rx = new RegExp(q, "i");
-      filter.$or = [{ name: rx }, { address: rx }, { zone: rx }, { materials: rx }];
+      filter.$or = [{ name: rx }, { address: rx }, { zone: rx }, { materials: rx }, { collectorName: rx }];
     }
     const rows = await Pickup.find(filter).sort({ createdAt: -1 }).lean();
     if (!status && !q) {
@@ -189,18 +272,26 @@ async function listPickups({ status, q } = {}) {
         p.name?.toLowerCase().includes(needle) ||
         p.address?.toLowerCase().includes(needle) ||
         p.zone?.toLowerCase().includes(needle) ||
+        p.collectorName?.toLowerCase().includes(needle) ||
         (p.materials || []).some((m) => m.toLowerCase().includes(needle))
       );
     })
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
-async function updatePickupStatus(id, status) {
-  if (!VALID_STATUSES.includes(status)) {
-    throw httpErr(400, `Invalid status: ${status}`);
+async function updatePickup(id, patch) {
+  const clean = {};
+  if (patch.status !== undefined) {
+    if (!VALID_STATUSES.includes(patch.status)) throw httpErr(400, `Invalid status: ${patch.status}`);
+    clean.status = patch.status;
   }
+  if (patch.collectorName !== undefined) clean.collectorName = String(patch.collectorName).trim();
+  if (patch.vehicleNo !== undefined) clean.vehicleNo = String(patch.vehicleNo).trim();
+  if (patch.collectedKg !== undefined && patch.collectedKg !== "") clean.collectedKg = Number(patch.collectedKg);
+  if (patch.notes !== undefined) clean.notes = String(patch.notes);
+
   if (isMongoReady()) {
-    const p = await Pickup.findByIdAndUpdate(id, { status }, { new: true, runValidators: true }).lean();
+    const p = await Pickup.findByIdAndUpdate(id, clean, { new: true, runValidators: true }).lean();
     if (!p) throw httpErr(404, "Not found");
     const db = readLocalDB();
     db.pickups = db.pickups.map((item) => (String(item._id) === String(id) ? p : item));
@@ -210,11 +301,14 @@ async function updatePickupStatus(id, status) {
   const db = readLocalDB();
   const item = db.pickups.find((p) => String(p._id) === String(id));
   if (!item) throw httpErr(404, "Not found");
-  item.status = status;
-  item.updatedAt = new Date().toISOString();
-  db.pendingOps.push({ type: "status", id: String(id), status });
+  Object.assign(item, clean, { updatedAt: new Date().toISOString() });
+  db.pendingOps.push({ type: "updatePickup", id: String(id), patch: clean });
   writeLocalDB(db);
   return item;
+}
+
+async function updatePickupStatus(id, status) {
+  return updatePickup(id, { status });
 }
 
 async function deletePickup(id) {
@@ -235,6 +329,7 @@ async function deletePickup(id) {
   return { deleted: true };
 }
 
+// --- CATEGORIES & CENTERS ---
 async function listCategories({ q, tag } = {}) {
   if (isMongoReady()) {
     const filter = {};
@@ -260,21 +355,223 @@ async function listCategories({ q, tag } = {}) {
 }
 
 async function listCenters() {
-  if (isMongoReady()) {
-    return Center.find().lean();
-  }
+  if (isMongoReady()) return Center.find().lean();
   return readLocalDB().centers;
 }
 
+async function createCenter(body) {
+  if (!body.name || !String(body.name).trim()) throw httpErr(400, "Center name is required.");
+  const payload = {
+    name: String(body.name).trim(),
+    address: String(body.address || "").trim(),
+    hours: String(body.hours || "Mon-Sat 9am-6pm").trim(),
+    phone: String(body.phone || "").trim(),
+    accepts: Array.isArray(body.accepts) && body.accepts.length ? body.accepts : ["Plastic", "Paper"],
+    capacityUsed: Math.min(100, Math.max(0, Number(body.capacityUsed || 0))),
+  };
+  if (isMongoReady()) {
+    const created = await Center.create(payload);
+    const db = readLocalDB();
+    db.centers.push(toPlain(created));
+    writeLocalDB(db);
+    return created;
+  }
+  const doc = { _id: crypto.randomBytes(12).toString("hex"), ...payload };
+  const db = readLocalDB();
+  db.centers.push(doc);
+  writeLocalDB(db);
+  return doc;
+}
+
+async function updateCenterCapacity(id, capacityUsed) {
+  const capVal = Math.min(100, Math.max(0, Number(capacityUsed)));
+  if (Number.isNaN(capVal)) throw httpErr(400, "Invalid capacity percentage.");
+  if (isMongoReady()) {
+    const c = await Center.findByIdAndUpdate(id, { capacityUsed: capVal }, { new: true }).lean();
+    if (!c) throw httpErr(404, "Center not found");
+    const db = readLocalDB();
+    db.centers = db.centers.map((item) => (String(item._id) === String(id) ? c : item));
+    writeLocalDB(db);
+    return c;
+  }
+  const db = readLocalDB();
+  const item = db.centers.find((c) => String(c._id) === String(id));
+  if (!item) throw httpErr(404, "Center not found");
+  item.capacityUsed = capVal;
+  writeLocalDB(db);
+  return item;
+}
+
+// --- COMPLAINTS ---
+async function listComplaints({ status } = {}) {
+  if (isMongoReady()) {
+    const filter = status && status !== "All" ? { status } : {};
+    const rows = await Complaint.find(filter).sort({ createdAt: -1 }).lean();
+    if (!status || status === "All") {
+      const db = readLocalDB();
+      if (db.pendingOps.length === 0) {
+        db.complaints = rows;
+        writeLocalDB(db);
+      }
+    }
+    return rows;
+  }
+  return readLocalDB()
+    .complaints.filter((c) => !status || status === "All" || c.status === status)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+async function createComplaint(body) {
+  for (const field of ["issueType", "zone", "location", "description", "reporterName"]) {
+    if (!body[field] || !String(body[field]).trim()) {
+      throw httpErr(400, `${field} is required.`);
+    }
+  }
+  if (isMongoReady()) {
+    const created = await Complaint.create(body);
+    const plain = toPlain(created);
+    const db = readLocalDB();
+    db.complaints = [plain, ...db.complaints];
+    writeLocalDB(db);
+    return created;
+  }
+  const now = new Date().toISOString();
+  const doc = {
+    _id: crypto.randomBytes(12).toString("hex"),
+    issueType: String(body.issueType).trim(),
+    zone: String(body.zone).trim(),
+    location: String(body.location).trim(),
+    severity: body.severity || "Medium",
+    description: String(body.description).trim(),
+    reporterName: String(body.reporterName).trim(),
+    reporterPhone: String(body.reporterPhone || "").trim(),
+    status: "Open",
+    resolutionNote: "",
+    createdAt: now,
+    updatedAt: now,
+  };
+  const db = readLocalDB();
+  db.complaints.unshift(doc);
+  db.pendingOps.push({ type: "createComplaint", id: doc._id });
+  writeLocalDB(db);
+  return doc;
+}
+
+async function updateComplaint(id, body) {
+  const patch = {};
+  if (body.status !== undefined) {
+    if (!VALID_COMPLAINT_STATUSES.includes(body.status)) throw httpErr(400, "Invalid complaint status.");
+    patch.status = body.status;
+  }
+  if (body.resolutionNote !== undefined) patch.resolutionNote = String(body.resolutionNote).trim();
+  if (isMongoReady()) {
+    const c = await Complaint.findByIdAndUpdate(id, patch, { new: true, runValidators: true }).lean();
+    if (!c) throw httpErr(404, "Complaint not found");
+    const db = readLocalDB();
+    db.complaints = db.complaints.map((item) => (String(item._id) === String(id) ? c : item));
+    writeLocalDB(db);
+    return c;
+  }
+  const db = readLocalDB();
+  const item = db.complaints.find((c) => String(c._id) === String(id));
+  if (!item) throw httpErr(404, "Complaint not found");
+  Object.assign(item, patch, { updatedAt: new Date().toISOString() });
+  db.pendingOps.push({ type: "updateComplaint", id: String(id), patch });
+  writeLocalDB(db);
+  return item;
+}
+
+async function deleteComplaint(id) {
+  if (isMongoReady()) {
+    const deleted = await Complaint.findByIdAndDelete(id);
+    if (!deleted) throw httpErr(404, "Complaint not found");
+    const db = readLocalDB();
+    db.complaints = db.complaints.filter((c) => String(c._id) !== String(id));
+    writeLocalDB(db);
+    return { deleted: true };
+  }
+  const db = readLocalDB();
+  const idx = db.complaints.findIndex((c) => String(c._id) === String(id));
+  if (idx === -1) throw httpErr(404, "Complaint not found");
+  db.complaints.splice(idx, 1);
+  db.pendingOps.push({ type: "deleteComplaint", id: String(id) });
+  writeLocalDB(db);
+  return { deleted: true };
+}
+
+// --- REWARDS ---
+async function listRewardsData() {
+  const pickups = await listPickups();
+  const completed = pickups.filter((p) => p.status === "Completed");
+  const totalEarned = completed.reduce((sum, p) => sum + 50 + (p.materials?.length || 1) * 15, 0);
+
+  let redemptions;
+  if (isMongoReady()) {
+    redemptions = await Redemption.find().sort({ createdAt: -1 }).lean();
+    const db = readLocalDB();
+    if (db.pendingOps.length === 0) {
+      db.redemptions = redemptions;
+      writeLocalDB(db);
+    }
+  } else {
+    redemptions = readLocalDB().redemptions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+
+  const totalSpent = redemptions.reduce((sum, r) => sum + (r.pointsCost || 0), 0);
+  return {
+    catalog: REWARD_CATALOG,
+    totalEarned,
+    totalSpent,
+    availablePoints: Math.max(0, totalEarned - totalSpent),
+    redemptions,
+  };
+}
+
+async function redeemReward({ residentName, rewardId }) {
+  const reward = REWARD_CATALOG.find((r) => r.id === rewardId);
+  if (!reward) throw httpErr(404, "Reward item not found.");
+  const { availablePoints } = await listRewardsData();
+  if (availablePoints < reward.pointsCost) {
+    throw httpErr(400, `Not enough EcoPoints. Need ${reward.pointsCost}, available ${availablePoints}.`);
+  }
+
+  const code = `ECO-${reward.prefix}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+  const payload = {
+    residentName: String(residentName || "Resident").trim(),
+    rewardId: reward.id,
+    rewardTitle: reward.title,
+    pointsCost: reward.pointsCost,
+    voucherCode: code,
+  };
+
+  if (isMongoReady()) {
+    const created = await Redemption.create(payload);
+    const db = readLocalDB();
+    db.redemptions.unshift(toPlain(created));
+    writeLocalDB(db);
+    return created;
+  }
+
+  const now = new Date().toISOString();
+  const doc = { _id: crypto.randomBytes(12).toString("hex"), ...payload, createdAt: now, updatedAt: now };
+  const db = readLocalDB();
+  db.redemptions.unshift(doc);
+  db.pendingOps.push({ type: "createRedemption", id: doc._id });
+  writeLocalDB(db);
+  return doc;
+}
+
+// --- STATS ---
 async function getStats() {
   if (isMongoReady()) {
-    const [total, pending, onTheWay, completed, cancelled, byMaterial, byZone, byWeekday] =
+    const [total, pending, onTheWay, completed, cancelled, openComplaints, byMaterial, byZone, byWeekday] =
       await Promise.all([
         Pickup.countDocuments(),
         Pickup.countDocuments({ status: "Pending" }),
         Pickup.countDocuments({ status: "On the way" }),
         Pickup.countDocuments({ status: "Completed" }),
         Pickup.countDocuments({ status: "Cancelled" }),
+        Complaint.countDocuments({ status: { $ne: "Resolved" } }),
         Pickup.aggregate([
           { $unwind: "$materials" },
           { $group: { _id: { $toLower: "$materials" }, count: { $sum: 1 } } },
@@ -289,10 +586,12 @@ async function getStats() {
           { $sort: { _id: 1 } },
         ]),
       ]);
-    return { total, pending, onTheWay, completed, cancelled, byMaterial, byZone, byWeekday };
+    return { total, pending, onTheWay, completed, cancelled, openComplaints, byMaterial, byZone, byWeekday };
   }
 
-  const pickups = readLocalDB().pickups;
+  const db = readLocalDB();
+  const pickups = db.pickups;
+  const openComplaints = db.complaints.filter((c) => c.status !== "Resolved").length;
   const matMap = new Map();
   const zoneMap = new Map();
   const dayMap = new Map();
@@ -331,6 +630,7 @@ async function getStats() {
     onTheWay,
     completed,
     cancelled,
+    openComplaints,
     byMaterial: toSorted(matMap),
     byZone: toSorted(zoneMap),
     byWeekday,
@@ -347,9 +647,18 @@ module.exports = {
   getPendingSyncCount,
   createPickup,
   listPickups,
+  updatePickup,
   updatePickupStatus,
   deletePickup,
   listCategories,
   listCenters,
+  createCenter,
+  updateCenterCapacity,
+  listComplaints,
+  createComplaint,
+  updateComplaint,
+  deleteComplaint,
+  listRewardsData,
+  redeemReward,
   getStats,
 };

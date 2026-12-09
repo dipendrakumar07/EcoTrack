@@ -17,6 +17,14 @@ router.get("/", async (req, res) => {
   }
 });
 
+router.patch("/:id", async (req, res) => {
+  try {
+    res.json(await store.updatePickup(req.params.id, req.body));
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
+  }
+});
+
 router.patch("/:id/status", async (req, res) => {
   try {
     res.json(await store.updatePickupStatus(req.params.id, req.body.status));

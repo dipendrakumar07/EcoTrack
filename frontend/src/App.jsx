@@ -5,7 +5,10 @@ import Dashboard from "./pages/Dashboard.jsx";
 import Categories from "./pages/Categories.jsx";
 import Booking from "./pages/Booking.jsx";
 import Recycling from "./pages/Recycling.jsx";
+import Complaints from "./pages/Complaints.jsx";
+import Rewards from "./pages/Rewards.jsx";
 import Insights from "./pages/Insights.jsx";
+import AdminOps from "./pages/AdminOps.jsx";
 
 export default function App() {
   return (
@@ -16,7 +19,10 @@ export default function App() {
           <Route path="/categories" element={<Categories />} />
           <Route path="/booking" element={<Booking />} />
           <Route path="/recycling" element={<Recycling />} />
+          <Route path="/complaints" element={<Complaints />} />
+          <Route path="/rewards" element={<Rewards />} />
           <Route path="/insights" element={<Insights />} />
+          <Route path="/admin" element={<AdminOps />} />
         </Route>
       </Routes>
     </ProfileProvider>

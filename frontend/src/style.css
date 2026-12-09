@@ -198,3 +198,12 @@ th{text-transform:none;letter-spacing:.02em}
   .modal-backdrop{position:static;background:none;padding:0}
   .receipt-card{box-shadow:none!important;border:0!important;max-width:100%!important}
 }
+/* Certificate, Sliders, and Segregation Quiz */
+.cert-box{border:3px double var(--g600);border-radius:14px;padding:28px 22px;text-align:center;background:radial-gradient(circle at top right,#dcfce7 0,#fff 55%)}
+.slider-row{display:flex;align-items:center;gap:12px}
+.slider-row input[type="range"]{flex:1;padding:0;border:0;accent-color:var(--g600)}
+.quiz-opts{display:grid;gap:6px}
+.quiz-opt{text-align:left;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;font:inherit;font-size:.86rem;cursor:pointer;color:var(--ink)}
+.quiz-opt:hover{border-color:var(--g600)}
+.quiz-opt.right{background:var(--g100);border-color:var(--g600);color:var(--g900);font-weight:600}
+.quiz-opt.wrong{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}

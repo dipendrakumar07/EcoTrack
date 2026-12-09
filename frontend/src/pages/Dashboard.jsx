@@ -63,7 +63,8 @@ export default function Dashboard() {
           </p>
           <div className="hero-actions">
             <Link className="btn" to="/booking">Book a pickup</Link>
-            <Link className="btn ghost" to="/insights">View insights</Link>
+            <Link className="btn ghost" to="/rewards">Redeem EcoPoints</Link>
+            <Link className="btn ghost" to="/complaints">Report Issue ({stats?.openComplaints ?? 0})</Link>
           </div>
         </div>
         <div className="hero-badge">
